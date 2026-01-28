@@ -107,7 +107,7 @@ void timerInit(){
 	data_get = 0;
 	RCC->APB1ENR |= RCC_APB1ENR_TIM2EN;
   TIM2->PSC = 95;           // Делитель 96: 96 MHz / 96 => 1 тик 1e-6 s. =>
-  TIM2->ARR = 9999;          // 1e4 тиков: 1e-6 * 1e4 = 1e-2 c
+  TIM2->ARR = 10001;          // 1e4 тиков: 1e-6 * 1e4 = 1e-2 c
 	TIM2->SR = ~TIM_SR_UIF;             // Сброс флага обновления
   TIM2->DIER |= TIM_DIER_UIE;          // Разрешить прерывание по переполнению
    // TIM2->CR1 |= TIM_CR1_CEN;            // Запуск таймера (можно перенести в MPU9250Start)
