@@ -340,7 +340,7 @@
               <MiscControls></MiscControls>
               <Define></Define>
               <Undefine></Undefine>
-              <IncludePath></IncludePath>
+              <IncludePath>..\stest11_1;.\Source\uart</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -415,16 +415,6 @@
               <FilePath>.\systemConfig.c</FilePath>
             </File>
             <File>
-              <FileName>usart.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>.\usart.c</FilePath>
-            </File>
-            <File>
-              <FileName>usart.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>.\usart.h</FilePath>
-            </File>
-            <File>
               <FileName>spi.h</FileName>
               <FileType>5</FileType>
               <FilePath>.\spi.h</FilePath>
@@ -453,6 +443,21 @@
               <FileName>ins.h</FileName>
               <FileType>5</FileType>
               <FilePath>.\ins.h</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>uart</GroupName>
+          <Files>
+            <File>
+              <FileName>usart.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\Source\uart\usart.c</FilePath>
+            </File>
+            <File>
+              <FileName>usart.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>.\Source\uart\usart.h</FilePath>
             </File>
           </Files>
         </Group>
