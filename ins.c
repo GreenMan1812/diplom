@@ -27,7 +27,7 @@ void alphaFilterUpdate(){
 	addElement(flag, 3);
 	addElement(alpha_Filter.now_state.byte_data, sizeof(mpuData_t));
 	addElement(raw_data.byte_data, sizeof(mpuData_t));
-	startTransmitter();
+	//startTransmitter();
 }
 // tau = Ts * alpha / beta
 // 

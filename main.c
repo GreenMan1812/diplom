@@ -10,11 +10,12 @@ int main(void)
 	
 	MPU9250Start();
 	initFifoUsart(5);
-	alphaFilterInit(0.9);
+	//alphaFilterInit(0.9);
 	//State = idle;
 	while(1)
 	{
-		filterHandler();	
+		__NOP();
+		//filterHandler();	
 	}
 }
 

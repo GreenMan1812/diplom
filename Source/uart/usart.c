@@ -66,6 +66,7 @@ static uint8_t it = 0;
 static uint8_t tail = 0;
 static fifoUsart_t fifoBuff[FIFO_SIZE];
 static uint8_t sizeFifo;
+static uint8_t lockUsartDma = 0;
 void initFifoUsart(uint8_t __sizeFifo){
 	sizeFifo = __sizeFifo;
 }
@@ -73,9 +74,10 @@ void addElement(uint8_t *data, uint16_t buffSize){
 	fifoBuff[tail % sizeFifo].buffSize = buffSize;
 	fifoBuff[tail % sizeFifo].data = data;
 	tail+=1;
-}
-void startTransmitter(){
-	DmaStart(DMA1_Stream3,fifoBuff[it % sizeFifo].data, fifoBuff[it % sizeFifo].buffSize);
+	if(lockUsartDma == 0) {
+		lockUsartDma = 1;
+    DmaStart(DMA1_Stream3,fifoBuff[it % sizeFifo].data, fifoBuff[it % sizeFifo].buffSize);
+	}
 }
 
 
@@ -88,6 +90,9 @@ void DMA1_Stream3_IRQHandler(void) {
 				if(it != tail){
 					DmaStart(DMA1_Stream3,fifoBuff[it % sizeFifo].data, fifoBuff[it % sizeFifo].buffSize);
 					it+=1;
+				}
+				else{
+					lockUsartDma = 0;
 				}
     }
 }
