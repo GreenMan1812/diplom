@@ -1,4 +1,5 @@
 #include "usart.h"
+uint8_t isDmaLock = 0;
 void usartInit(){
 		// usart3 init
 	RCC->AHB1ENR |= RCC_AHB1ENR_GPIODEN;
@@ -87,6 +88,7 @@ void addElement(uint8_t *data, uint16_t buffSize){
 void DMA1_Stream3_IRQHandler(void) {
     if (DMA1->LISR & DMA_LISR_TCIF3) {        // Transfer Complete
         DMA1->LIFCR |= DMA_LIFCR_CTCIF3;
+				isDmaLock = 0;
 				if(it != tail){
 					DmaStart(DMA1_Stream3,fifoBuff[it % sizeFifo].data, fifoBuff[it % sizeFifo].buffSize);
 					it+=1;

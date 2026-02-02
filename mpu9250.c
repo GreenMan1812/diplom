@@ -5,39 +5,31 @@
 #define READ_FLAG   0x80
 #define CS_LOW()		GPIOA->BSRR=GPIO_BSRR_BR3;
 #define CS_HIGH()		GPIOA->BSRR=GPIO_BSRR_BS3;
+#define Led_On() 		GPIOB->BSRR |= GPIO_BSRR_BS14;
+#define Led_Off() 	GPIOB->BSRR |= GPIO_BSRR_BR14;
+
 //void SPI1_RX (uint8_t * data, uint8_t len);
 uint32_t txCount = 0;
 void SPI_Transfer(uint8_t *tx_buf, uint8_t *rx_buf, uint16_t size);
-__attribute__((aligned(4))) uint8_t mpu9250_tx_buffer[100];
-__attribute__((aligned(4))) uint8_t mpu9250_rx_buffer[100];
+__attribute__((aligned(4))) uint8_t mpu9250_tx_buffer[400];
+__attribute__((aligned(4))) uint8_t mpu9250_rx_buffer[400];
 uint8_t data_get = 0;
 uint8_t data_put = 0;
 uint8_t lockSpi = 0;
 uint8_t x;
-void __writeReg(uint8_t addReg, uint8_t data);
-uint8_t __readReg(uint8_t reg);
-void __initContinuousAK8963Reading();
-void delay_ms(uint8_t n);
 
 mpuData_t raw_data;
-void delay_ms(uint8_t n){
-	for(uint32_t i = 0; i < 100000*n; i++){__NOP();}
-}
-void byte2RawData(){
-		int16_t ax = (int16_t)(mpu9250_rx_buffer[1] << 8 | mpu9250_rx_buffer[2]);
-    int16_t ay = (int16_t)(mpu9250_rx_buffer[3] << 8 | mpu9250_rx_buffer[4]);
-    int16_t az = (int16_t)(mpu9250_rx_buffer[5] << 8 | mpu9250_rx_buffer[6]);
-
-    // Коэффициент масштабирования для ±2g: 16384 LSB/g
-    const float accel_scale = 16384.0f;
-
-    // Переводим в float (в g)
-    raw_data.arr[0] = (float)ax / accel_scale;
-    raw_data.arr[1] = (float)ay / accel_scale;
-    raw_data.arr[2] = (float)az / accel_scale;
-		
-}
+/*--------------- PRIVATE FUNCTION -----------------------*/
+	uint8_t SPI1_ReceiveData();
+	uint8_t  SPI1_SendByte(uint8_t byte);
+	void SPI1_SendData(uint16_t Data);
+	uint8_t  SPI1_Write(uint8_t addr, uint8_t reg_addr, uint8_t data);
+	uint8_t  SPI1_Read(uint8_t reg_addr);
+	
+/*--------------------------------------------------------*/
 // настройка spi
+
+
 // Функция активации пина. CS
 void MPU9250Init(void)
 {
@@ -50,33 +42,45 @@ void MPU9250Init(void)
 	GPIOA->BSRR=GPIO_BSRR_BR3;
 	// MOSI CONFIG // MISO CONFIG	// Clock  CONFIG
 	CS_HIGH();
-	//set PA5, PA6 and PA7 to alternate function mode
 	GPIOA->MODER|=	GPIO_MODER_MODER5_1|GPIO_MODER_MODER6_1|GPIO_MODER_MODER7_1;
 	GPIOA->MODER&=~(GPIO_MODER_MODER5_0|GPIO_MODER_MODER6_0|GPIO_MODER_MODER7_0);
 	#define AF05 0x05
 	GPIOA->AFR[0]|=(AF05<<GPIO_AFRL_AFRL5_Pos)|(AF05<<GPIO_AFRL_AFRL6_Pos)|(AF05<<GPIO_AFRL_AFRL7_Pos);
 	// SPI INIT
 	//enable clock access to SPI1
-	RCC->APB2ENR|=RCC_APB2ENR_SPI1EN;
-//	#define SPI_DIV_64 		SPI_CR1_BR_2 | SPI_CR1_BR_0
-//	#define SPI_DS_8			0x07<<SPI_CR2_DS_Pos
+//	RCC->APB2ENR|=RCC_APB2ENR_SPI1EN;
 //	
-	
-	SPI1->CR1 = SPI_CR1_SSM | SPI_CR1_SSI | SPI_CR1_MSTR |
-							SPI_CR1_CPOL| SPI_CR1_CPHA| SPI_CR1_BR_1 | 
-							SPI_CR1_BR_1;//| SPI_CR1_BR_1;
+//	SPI1->CR1 = SPI_CR1_SSM | SPI_CR1_SSI | SPI_CR1_MSTR |
+//							//SPI_CR1_CPOL| SPI_CR1_CPHA| 
+//							SPI_CR1_BR_1 | 
+//							SPI_CR1_BR_0| SPI_CR1_BR_2;//| SPI_CR1_BR_1;
 
-	//SPI1->CR1 |=SPI_CR1_MSTR;
-	//SPI1->CR1 |=SPI_CR1_CPOL;
-	//SPI1->CR1 |=SPI_CR1_CPHA;
-	//SPI1->CR1 |=SPI_CR1_BR_2 | SPI_CR1_BR_1 | SPI_CR1_BR_0;
+//	SPI1->CR2&=~(SPI_CR2_DS_Msk);
+//	SPI1->CR2 |= 0x07<<SPI_CR2_DS_Pos | SPI_CR2_FRXTH;
+// ВКЛЮЧИТЬ ТАКТИРОВАНИЕ (обязательно!)
+    RCC->APB2ENR |= RCC_APB2ENR_SPI1EN;
+    
+    // 1. СБРОС НАСТРОЕК (рекомендуется)
+    SPI1->CR1 = 0;
+    SPI1->CR2 = 0;
+    
+    // 2. ОБЯЗАТЕЛЬНЫЕ НАСТРОЙКИ:
+    SPI1->CR1 |= SPI_CR1_MSTR;       // 1. Master режим
+    SPI1->CR1 |= SPI_CR1_SSM;        // 2. ⬅ ПРОГРАММНОЕ управление CS
+    SPI1->CR1 |= SPI_CR1_SSI;        // 3. ⬅ Внутренний SS = 1 (при программном)
+    
+    // 3. Настройки передачи данных:
+    SPI1->CR1 |= SPI_CR1_BR_2|SPI_CR1_BR_0;       // Предделитель 32
+    SPI1->CR1 |= SPI_CR1_CPOL;       // CPOL = High
+    SPI1->CR1 |= SPI_CR1_CPHA;       // CPHA = 2Edge
+    
+    // 4. Настройка размера данных (CR2):
+    SPI1->CR2 |= SPI_CR2_DS_0 | SPI_CR2_DS_1 | SPI_CR2_DS_2; // 8 бит
+    SPI1->CR2 |= SPI_CR2_FRXTH;// | SPI_CR2_;      // FIFO threshold для 8-bit
+    
+    // 5. ВКЛЮЧИТЬ SPI (обязательно в конце!)
+    SPI1->CR1 |= SPI_CR1_SPE;
 		
-	//SPI1->CR1 |=SPI_CR1_BR_2 | SPI_CR1_BR_0; 
-	/*Set data size to 8-bit*/
-	SPI1->CR2&=~(SPI_CR2_DS_Msk);
-	SPI1->CR2 |= 0x07<<SPI_CR2_DS_Pos | SPI_CR2_FRXTH;
-
-	//SPI1->CR2|=SPI_CR2_FRXTH;
 
 	/*---------------------------------------------------*/
 	/*---------------------------------------------------*/
@@ -108,41 +112,98 @@ void MPU9250Init(void)
 	RCC->AHB1ENR|=RCC_AHB1ENR_GPIOBEN;
 	GPIOB->MODER|=GPIO_MODER_MODER14_0;
 	GPIOB->MODER&=~GPIO_MODER_MODER14_1;
-//	GPIOB->BSRR=GPIO_BSRR_BS14;
-/*Enable SPI peripheral*/
-//TIMER INIT
+	/*Enable SPI peripheral*/
+	//TIMER INIT
 	data_get = 0;
 	RCC->APB1ENR |= RCC_APB1ENR_TIM2EN;
-  TIM2->PSC = 95;           // Делитель 96: 96 MHz / 96 => 1 тик 1e-6 s. =>
-  TIM2->ARR = 100;          // 1e3 тиков: 1e-6 * 1e3 = 1e-3 c
+  TIM2->PSC = 95;           					// Делитель 96: 96 MHz / 96 => 1 тик 1e-6 s. =>
+  TIM2->ARR = 999;          					// 1e3 тиков: 1e-6 * 1e3 = 1e-3 c
 	TIM2->SR = ~TIM_SR_UIF;             // Сброс флага обновления
-  TIM2->DIER |= TIM_DIER_UIE;          // Разрешить прерывание по переполнению
-	 // CONFIG MPU AND CONFIG MAG
-	 //------------------------------------------------------
+  TIM2->DIER |= TIM_DIER_UIE;         // Разрешить прерывание по переполнению
+	// CONFIG MPU AND CONFIG MAG
 	//------------------------------------------------------
 	//------------------------------------------------------
 	//------------------------------------------------------
 	//------------------------------------------------------
-/*Enable SPI peripheral*/
-	//__initContinuousAK8963Reading();
-	//AK8963_Debug();
+	//------------------------------------------------------
+	/*Enable SPI peripheral*/
 }
-uint8_t led = 0;
 
+uint8_t SPI1_SendByte(uint8_t byte)
+{
+    while (!(SPI1->SR & SPI_SR_TXE));
+    SPI1->DR = byte;
+    while (!(SPI1->SR & SPI_SR_RXNE));
+    return SPI1->DR;  // Возвращаем принятый байт
+}
+
+uint8_t SPI1_Write(uint8_t dev_addr, uint8_t reg_addr, uint8_t data)
+{
+    CS_LOW();
+    SPI1_SendByte(reg_addr);      // Адрес записи
+    SPI1_SendByte(data);          // Данные
+    CS_HIGH();
+    return 1;  // Успех
+}
+
+uint8_t SPI1_Read(uint8_t reg_addr)
+{
+    uint8_t data;
+    CS_LOW();
+    SPI1_SendByte(0x80 | reg_addr);  // Команда чтения
+    data = SPI1_SendByte(0xFF);      // Передаём dummy, получаем данные
+    CS_HIGH();
+    return data;
+}
+
+//uint8_t SPI1_ReceiveData()			 
+//{
+//	return SPI1->DR;
+//}
+//void SPI1_SendData(uint16_t Data)
+//{
+//	SPI1->DR = Data;
+//}
+uint8_t report[131];
 void MPU9250Start(){
 	lockSpi = 1;
 	CS_HIGH();
 	mpu9250_tx_buffer[0] = 0x80 | ACCEL_XOUT_H;
-//	SPI1->CR2 |= (SPI_CR2_RXDMAEN | SPI_CR2_TXDMAEN);
 	NVIC_EnableIRQ(DMA2_Stream2_IRQn);
   NVIC_EnableIRQ(DMA2_Stream3_IRQn);
   NVIC_SetPriority(DMA2_Stream2_IRQn, 0);
   NVIC_SetPriority(DMA2_Stream3_IRQn, 0);  
 	NVIC_EnableIRQ(TIM2_IRQn);
+//	for(uint8_t i =0 ; i < 5; i++){
+//		Led_Off();
+//		delay_ms(500);
+//		Led_On();
+//		delay_ms(500);
+//	}
 	SPI1->CR1|=SPI_CR1_SPE;
-	//SPI1->CR1|=SPI_CR1_SPE;
-	
-	TIM2->CR1 |= TIM_CR1_CEN;
+	SPI1_Write(0x0, PWR_MGMT_1, 0x80);
+	delay_ms(100);
+	SPI1_Write(0x0, PWR_MGMT_1, 0x01);
+	delay_ms(100);
+	for(uint8_t i = 0; i < 131; i++){
+		report[i] = SPI1_Read(i);
+		//addElement(report, 7);
+		//while(isDmaLock){};
+		//isDmaLock = 1;
+		
+		if(i % 2) {Led_Off();}
+		else{Led_On();}
+		delay_ms(10);
+	}
+	DmaStart(TX_DMA_USART3, report, 131);
+	//TIM2->CR1 |= TIM_CR1_CEN;
+//	CS_LOW();
+//				mpu9250_tx_buffer[0]= 0x00|0x80;
+//			
+//				DmaStart(RX_DMA_SPI, mpu9250_rx_buffer, 400);
+//				DmaStart(TX_DMA_SPI, mpu9250_tx_buffer, 400);
+//					SPI1->CR2|=(SPI_CR2_TXDMAEN | SPI_CR2_RXDMAEN);
+				
 }
 void TIM2_IRQHandler(void) {
     if (TIM2->SR & TIM_SR_UIF) {
@@ -182,13 +243,12 @@ void DMA2_Stream2_IRQHandler(void) {
 				raw_data.__mpuData_t.mx = mx * 4912.0f/8190.0f;
 				raw_data.__mpuData_t.my = my * 4912.0f/8190.0f;
 				raw_data.__mpuData_t.mz = mz * 4912.0f/8190.0f;
+				//addElement(mpu9250_rx_buffer, 256);
+				DmaStart(TX_DMA_USART3, mpu9250_rx_buffer, 400); 
 				if(txCount == 1000){
-					
-					//addElement(flagStart, 3);
-					addElement(raw_data.byte_data, 28);
+					addElement(raw_data.byte_data, 0xFF);
 					txCount = 0;
 				}
-				//DmaStart()
     }
 }
 void DMA2_Stream3_IRQHandler(void) {
@@ -197,102 +257,4 @@ void DMA2_Stream3_IRQHandler(void) {
 				data_get = 1;
     }
 }
-void __initContinuousAK8963Reading() {
-      // 1. Пробуждение и включение I2C Master
-    __writeReg(PWR_MGMT_1, 0x01);  // PLL clock, wake up
-    delay_ms(10);
-		__writeReg(USER_CTRL, 0x30);  // И ВКЛ I2C Master, И ВЫКЛ I2C Slave
-    __writeReg(I2C_MST_CTRL, 0x0D); // 400 kHz
-    delay_ms(10);
 
-    // 2. Сброс магнитометра через CNTL2
-    __writeReg(I2C_SLV0_ADDR, AK8963_ADDRESS);
-    __writeReg(I2C_SLV0_REG, AK8963_CNTL);
-    __writeReg(I2C_SLV0_DO, 0x01);  // сброс
-    __writeReg(I2C_SLV0_CTRL, 0x81);
-    delay_ms(10);
-
-    // 3. Power down
-    __writeReg(I2C_SLV0_ADDR, AK8963_ADDRESS);
-    __writeReg(I2C_SLV0_REG, AK8963_CNTL);
-    __writeReg(I2C_SLV0_DO, 0x00);
-    __writeReg(I2C_SLV0_CTRL, 0x81);
-    delay_ms(10);
-
-
-    // 7. Continuous mode 100 Hz, 16-bit
-    __writeReg(I2C_SLV0_ADDR, AK8963_ADDRESS);
-    __writeReg(I2C_SLV0_REG, AK8963_CNTL);
-    __writeReg(I2C_SLV0_DO, 0x16); // 0x10 (16-bit) | 0x06 (100 Hz)
-    __writeReg(I2C_SLV0_CTRL, 0x81);
-    delay_ms(10);
-
-    // 8. Настройка непрерывного чтения 7 байт (включая ST2!)
-    __writeReg(I2C_SLV0_ADDR, AK8963_ADDRESS | 0x80);
-    __writeReg(I2C_SLV0_REG, AK8963_XOUT_L); // 0x03
-    __writeReg(I2C_SLV0_CTRL, 0x87);         // 7 байт: 0x80 | 7
-    delay_ms(10);
-
-    // 9. Включить буфер внешних данных
-    //__writeReg(USER_CTRL, 0x30); // I2C_MST_EN | EXT_SENS_DATA_EN
-}
-void SPI_Transfer(uint8_t *tx_buf, uint8_t *rx_buf, uint16_t size)
-	{
-    // CS низко
-    CS_LOW();//(PA3)
-    
-    for(uint16_t i = 0; i < size; i++) {
-        // Ждем готовности передачи
-        while(!(SPI1->SR & SPI_SR_TXE));
-        
-        // Отправляем байт
-        SPI1->DR = tx_buf[i];
-        
-        // Ждем приема
-        while(!(SPI1->SR & SPI_SR_RXNE));
-        
-        // Читаем принятый байт
-        rx_buf[i] = SPI1->DR;
-    }
-    
-    // Ждем завершения всех операций
-    while(SPI1->SR & SPI_SR_BSY);
-    
-    // CS высоко
-	CS_HIGH();
-}
-void __writeReg(uint8_t addReg, uint8_t data) {
-    CS_LOW();
-		/*Wait until TXE is set*/
-		while(!(SPI1->SR & (SPI_SR_TXE)))
-		{}
-
-		/*Write the data to the data register*/
-		*((volatile uint8_t *)&SPI1->DR) = addReg;
-				/*Wait until TXE is set*/
-		while(!(SPI1->SR & (SPI_SR_TXE)))
-		{}
-
-		/*Write the data to the data register*/
-		*((volatile uint8_t *)&SPI1->DR) = data;
-		
-	
-	/*Wait until TXE is set*/
-	while(!(SPI1->SR & (SPI_SR_TXE))){}
-
-	/*Wait for BUSY flag to reset*/
-	while((SPI1->SR & (SPI_SR_BSY))){}
-
-	/*Clear OVR flag*/
-	(void)SPI1->DR;
-	(void)SPI1->SR;
-    CS_HIGH();
-    for (uint16_t i = 0; i < 1000; i++) { __NOP(); }
-}
-uint8_t __readReg(uint8_t reg) {
-    uint8_t tx_buf[2] = {0x80 | reg, 0xFF};  // Чтение регистра
-    uint8_t rx_buf[2] = {0};
-    
-    SPI_Transfer(tx_buf, rx_buf, 2);
-    return rx_buf[1];  // Ответ во втором байте
-}

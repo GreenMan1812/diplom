@@ -5,7 +5,7 @@
 #include "systemConfig.h"
 #include "usart.h"
 #include "dma.h"
-#include "spi.h"
+//#include "spi.h"
 #include "mpu9250.h"
 #include "ins.h"
 //typedef enum{

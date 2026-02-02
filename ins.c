@@ -13,7 +13,7 @@ void alphaFilterInit(float alpha){
 		alpha_Filter.alpha = alpha;
 		alpha_Filter.beta  = 1.0f - alpha;
 		while(!data_get){};
-		byte2RawData();
+//		byte2RawData();
 		alpha_Filter.last_state = raw_data;
 }
 

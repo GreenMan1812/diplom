@@ -167,8 +167,8 @@
 #define M_8Hz   0x02
 #define M_100Hz 0x06
 extern uint8_t data_get;
-extern uint8_t mpu9250_tx_buffer[100];
-extern uint8_t mpu9250_rx_buffer[100];
+//extern uint8_t mpu9250_tx_buffer[100];
+//extern uint8_t mpu9250_rx_buffer[100];
 
 
 void MPU9250Start();
